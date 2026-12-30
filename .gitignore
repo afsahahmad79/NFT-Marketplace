@@ -1,0 +1,43 @@
+# Dependencies
+/node_modules/
+
+# Compilation output
+/dist/
+
+# pnpm deploy output
+/bundle/
+
+# Hardhat Build Artifacts
+/artifacts/
+
+# Hardhat compilation (v2) support directory
+/cache/
+
+# Typechain output
+/types/
+
+# Local Hardhat Ignition deployments
+/ignition/deployments/chain-31337/
+
+# Environment files
+/.env
+/.env.*
+!.env.example
+
+# Hardhat coverage reports
+/coverage/
+
+# Gas snapshot files
+/.gas-snapshot
+
+# Snapshot cheatcodes output
+/snapshots/
+
+# Logs and TypeScript build state
+*.log
+*.tsbuildinfo
+
+# Editor and OS files
+.DS_Store
+.idea/
+.vscode/

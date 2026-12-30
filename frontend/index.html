@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MyNFT Marketplace</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+    .tab-active {
+      background-color: #4f46e5;
+      color: #ffffff;
+    }
+    .glass-card {
+      background: rgba(17, 24, 39, 0.85);
+      border: 1px solid rgba(55, 65, 81, 0.7);
+    }
+    @keyframes slideIn {
+      from { transform: translateY(12px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    .toast-enter { animation: slideIn 0.2s ease-out; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 sm:px-0"></div>
+
+  <!-- Update Price Modal -->
+  <div id="price-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="glass-card rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="text-lg font-semibold text-white">Update Listing Price</h3>
+        <button id="close-price-modal" class="text-slate-400 hover:text-white p-1 rounded-lg">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p class="text-sm text-slate-400 mb-4">Listing #<span id="modal-listing-id" class="font-mono text-indigo-300">-</span></p>
+      <label class="block text-sm font-medium text-slate-300 mb-1.5" for="modal-new-price">New Price (ETH)</label>
+      <input id="modal-new-price" type="number" step="0.0001" min="0.0001" placeholder="0.25"
+        class="w-full rounded-xl bg-slate-900 border border-slate-700 px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 mb-5" />
+      <div class="flex gap-3 justify-end">
+        <button id="cancel-price-modal" class="px-4 py-2 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800 text-sm font-medium">Cancel</button>
+        <button id="confirm-price-update" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">Save Price</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top Navbar -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shrink-0">
+          <i data-lucide="hexagon" class="w-5 h-5 text-white"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-base sm:text-lg tracking-tight text-white truncate">MyNFT Market</span>
+            <span id="mode-badge" class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              Sepolia Live
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="toggle-config-btn" class="px-3 py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-slate-200 text-sm font-medium flex items-center gap-1.5">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Contracts</span>
+        </button>
+        <button id="wallet-btn" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="wallet" class="w-4 h-4"></i>
+          <span id="wallet-btn-text">Connect Wallet</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Collapsible Contract Configuration Panel -->
+    <section id="config-panel" class="glass-card rounded-2xl p-5 hidden">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-base font-semibold text-white">Contract Addresses (Sepolia)</h2>
+          <p class="text-xs text-slate-400">Connected to your deployed Sepolia contracts. Update addresses below if you redeploy.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="switch-live-btn" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10">
+            Reconnect MetaMask
+          </button>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+          <label for="nft-address-input" class="block text-xs font-medium text-slate-300 mb-1">MyNFT Contract Address</label>
+          <input id="nft-address-input" type="text" placeholder="0x1e3C3F44C49f54420E5659E0cA88179A7a2CccfA"
+            class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div>
+          <label for="market-address-input" class="block text-xs font-medium text-slate-300 mb-1">NFTMarketplace Contract Address</label>
+          <input id="market-address-input" type="text" placeholder="0x237100700ae3d698B545c3e0236e4E1513a066a3"
+            class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+      </div>
+      <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <span id="config-status" class="text-xs text-slate-400">Active wallet: <span class="font-mono text-slate-200" id="active-account-label">Not connected</span></span>
+        <div class="flex items-center gap-2">
+          <button id="save-config-btn" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold">
+            Save & Reload
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Stats / KPI Bar -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+      <div class="glass-card rounded-2xl p-4">
+        <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+          <span>Active Listings</span>
+          <i data-lucide="store" class="w-4 h-4 text-indigo-400"></i>
+        </div>
+        <div id="stat-active" class="text-2xl font-bold text-white">0</div>
+      </div>
+      <div class="glass-card rounded-2xl p-4">
+        <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+          <span>Total Minted</span>
+          <i data-lucide="sparkles" class="w-4 h-4 text-violet-400"></i>
+        </div>
+        <div id="stat-minted" class="text-2xl font-bold text-white">0</div>
+      </div>
+      <div class="glass-card rounded-2xl p-4">
+        <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+          <span>Platform Fee</span>
+          <i data-lucide="percent" class="w-4 h-4 text-emerald-400"></i>
+        </div>
+        <div id="stat-fee" class="text-2xl font-bold text-white">2.5%</div>
+      </div>
+      <div class="glass-card rounded-2xl p-4">
+        <div class="flex items-center justify-between text-slate-400 text-xs mb-1">
+          <span>Your Proceeds</span>
+          <i data-lucide="coins" class="w-4 h-4 text-amber-400"></i>
+        </div>
+        <div id="stat-proceeds" class="text-2xl font-bold text-white">0 ETH</div>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="flex flex-wrap gap-2 p-1.5 rounded-2xl bg-slate-900 border border-slate-800 w-fit max-w-full">
+      <button data-tab="explore" class="tab-btn tab-active px-4 py-2 rounded-xl text-sm font-medium transition flex items-center gap-1.5">
+        <i data-lucide="layout-grid" class="w-4 h-4"></i> Explore
+      </button>
+      <button data-tab="mint" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition flex items-center gap-1.5">
+        <i data-lucide="plus-circle" class="w-4 h-4"></i> Mint NFT
+      </button>
+      <button data-tab="list" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition flex items-center gap-1.5">
+        <i data-lucide="tag" class="w-4 h-4"></i> List NFT
+      </button>
+      <button data-tab="account" class="tab-btn px-4 py-2 rounded-xl text-sm font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition flex items-center gap-1.5">
+        <i data-lucide="shield" class="w-4 h-4"></i> Account & Owner
+      </button>
+    </nav>
+
+    <!-- TAB 1: EXPLORE -->
+    <section id="tab-explore" class="tab-panel space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 class="text-xl font-bold text-white">Active Listings</h1>
+          <p class="text-sm text-slate-400">Powered by <code class="text-indigo-300">getActiveListings()</code> on your NFTMarketplace contract.</p>
+        </div>
+        <button id="refresh-listings-btn" class="self-start sm:self-auto px-3.5 py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-sm font-medium text-slate-200 flex items-center gap-1.5">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i> Refresh
+        </button>
+      </div>
+      <div id="listings-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+      <div id="listings-empty" class="hidden glass-card rounded-2xl p-10 text-center">
+        <i data-lucide="package-open" class="w-10 h-10 text-slate-500 mx-auto mb-3"></i>
+        <h3 class="text-base font-semibold text-white mb-1">No Active Listings</h3>
+        <p class="text-sm text-slate-400">Mint an NFT and list it for sale to see it appear here.</p>
+      </div>
+    </section>
+
+    <!-- TAB 2: MINT NFT -->
+    <section id="tab-mint" class="tab-panel hidden">
+      <div class="max-w-xl glass-card rounded-2xl p-6 space-y-5">
+        <div>
+          <h2 class="text-xl font-bold text-white">Mint a New NFT</h2>
+          <p class="text-sm text-slate-400">Calls <code class="text-indigo-300">MyNFT.mint(tokenURI)</code> and assigns the next sequential token ID.</p>
+        </div>
+        <form id="mint-form" class="space-y-4">
+          <div>
+            <label for="mint-uri" class="block text-sm font-medium text-slate-300 mb-1.5">Token URI (IPFS or HTTPS JSON metadata)</label>
+            <input id="mint-uri" type="text" required placeholder="ipfs://QmYourMetadataHash/1.json"
+              class="w-full rounded-xl bg-slate-900 border border-slate-700 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <span class="text-xs text-slate-400 self-center">Quick fill:</span>
+            <button type="button" data-uri="ipfs://QmGenesis001/metadata.json" class="preset-uri px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-indigo-300">Genesis #1</button>
+            <button type="button" data-uri="ipfs://QmCyberArt002/metadata.json" class="preset-uri px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-indigo-300">Cyber Art</button>
+            <button type="button" data-uri="https://example.com/nft/pixel-sword.json" class="preset-uri px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-indigo-300">Pixel Sword</button>
+          </div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition">
+            <i data-lucide="sparkles" class="w-4 h-4"></i> Mint NFT
+          </button>
+        </form>
+        <div class="border-t border-slate-800 pt-4">
+          <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Your Minted Tokens</h3>
+          <div id="owned-tokens-list" class="flex flex-wrap gap-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: LIST NFT -->
+    <section id="tab-list" class="tab-panel hidden">
+      <div class="max-w-xl glass-card rounded-2xl p-6 space-y-5">
+        <div>
+          <h2 class="text-xl font-bold text-white">List an NFT for Sale</h2>
+          <p class="text-sm text-slate-400">Listing requires two contract steps: approve the marketplace, then call <code class="text-indigo-300">listItem()</code>.</p>
+        </div>
+        <div class="space-y-4">
+          <div>
+            <label for="list-nft-address" class="block text-sm font-medium text-slate-300 mb-1.5">NFT Contract Address</label>
+            <input id="list-nft-address" type="text" placeholder="0x1e3C3F44C49f54420E5659E0cA88179A7a2CccfA"
+              class="w-full rounded-xl bg-slate-900 border border-slate-700 px-4 py-2.5 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="list-token-id" class="block text-sm font-medium text-slate-300 mb-1.5">Token ID</label>
+              <input id="list-token-id" type="number" min="1" step="1" placeholder="1"
+                class="w-full rounded-xl bg-slate-900 border border-slate-700 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label for="list-price-eth" class="block text-sm font-medium text-slate-300 mb-1.5">Price (ETH)</label>
+              <input id="list-price-eth" type="number" min="0.0001" step="0.0001" placeholder="0.5"
+                class="w-full rounded-xl bg-slate-900 border border-slate-700 px-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+          </div>
+          <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3 text-xs text-slate-400 flex items-center justify-between">
+            <span>Approval status for Token #<span id="approval-token-label">-</span>:</span>
+            <span id="approval-status-badge" class="font-medium text-amber-300">Not Checked</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <button id="approve-btn" type="button" class="py-2.5 rounded-xl border border-indigo-500/60 bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-200 font-semibold text-sm flex items-center justify-center gap-2 transition">
+              <i data-lucide="check-circle" class="w-4 h-4"></i> 1. Approve Market
+            </button>
+            <button id="list-item-btn" type="button" class="py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm flex items-center justify-center gap-2 transition">
+              <i data-lucide="tag" class="w-4 h-4"></i> 2. List Item
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: ACCOUNT & OWNER -->
+    <section id="tab-account" class="tab-panel hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <!-- Seller Proceeds Card -->
+        <div class="glass-card rounded-2xl p-6 space-y-4">
+          <div class="flex items-center gap-2">
+            <i data-lucide="wallet" class="w-5 h-5 text-emerald-400"></i>
+            <h2 class="text-lg font-bold text-white">Seller Proceeds</h2>
+          </div>
+          <p class="text-sm text-slate-400">Pull-payment balance earned from NFT sales (<code class="text-indigo-300">withdrawProceeds()</code>).</p>
+          <div class="rounded-xl bg-slate-900 border border-slate-800 p-4 flex items-center justify-between">
+            <span class="text-sm text-slate-400">Available to withdraw</span>
+            <span id="account-proceeds-eth" class="text-xl font-bold text-emerald-400">0 ETH</span>
+          </div>
+          <button id="withdraw-proceeds-btn" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm transition">
+            Withdraw Proceeds
+          </button>
+        </div>
+
+        <!-- Owner Controls Card -->
+        <div class="glass-card rounded-2xl p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <i data-lucide="shield-check" class="w-5 h-5 text-violet-400"></i>
+              <h2 class="text-lg font-bold text-white">Marketplace Owner Panel</h2>
+            </div>
+            <span id="owner-badge" class="text-xs px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30">Owner</span>
+          </div>
+          <div class="rounded-xl bg-slate-900 border border-slate-800 p-4 flex items-center justify-between">
+            <span class="text-sm text-slate-400">Accumulated platform fees</span>
+            <span id="owner-fees-eth" class="text-xl font-bold text-violet-300">0 ETH</span>
+          </div>
+          <button id="withdraw-fees-btn" class="w-full py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-semibold text-sm transition">
+            Withdraw Fees
+          </button>
+          <div class="border-t border-slate-800 pt-4 space-y-2">
+            <label for="new-fee-bps" class="block text-sm font-medium text-slate-300">Update Fee BPS (max 1000 = 10%)</label>
+            <div class="flex gap-2">
+              <input id="new-fee-bps" type="number" min="0" max="1000" step="10" placeholder="250"
+                class="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3.5 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500" />
+              <button id="set-fee-btn" class="px-4 py-2 rounded-xl border border-violet-500/50 bg-violet-500/15 hover:bg-violet-500/25 text-violet-200 text-sm font-semibold">
+                Set Fee
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Activity Log -->
+      <div class="mt-5 glass-card rounded-2xl p-6">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-base font-semibold text-white">Recent Activity</h3>
+          <button id="clear-log-btn" class="text-xs text-slate-400 hover:text-slate-200">Clear</button>
+        </div>
+        <div id="activity-log" class="space-y-2 text-sm"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    // ===== Exact ABIs matching MyNFT & NFTMarketplace =====
+    const MY_NFT_ABI = [
+      "function mint(string memory tokenURI) external returns (uint256)",
+      "function totalMinted() external view returns (uint256)",
+      "function tokenURI(uint256 tokenId) external view returns (string memory)",
+      "function ownerOf(uint256 tokenId) external view returns (address)",
+      "function approve(address to, uint256 tokenId) external",
+      "function setApprovalForAll(address operator, bool approved) external",
+      "function getApproved(uint256 tokenId) external view returns (address)",
+      "function isApprovedForAll(address owner, address operator) external view returns (bool)",
+      "event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)"
+    ];
+
+    const MARKETPLACE_ABI = [
+      "function feeBps() external view returns (uint256)",
+      "function accumulatedFees() external view returns (uint256)",
+      "function proceeds(address seller) external view returns (uint256)",
+      "function owner() external view returns (address)",
+      "function getTotalListings() external view returns (uint256)",
+      "function getListing(uint256 listingId) external view returns (tuple(uint256 listingId, address nftAddress, uint256 tokenId, address seller, uint256 price, bool active))",
+      "function getActiveListings() external view returns (tuple(uint256 listingId, address nftAddress, uint256 tokenId, address seller, uint256 price, bool active)[])",
+      "function listItem(address nftAddress, uint256 tokenId, uint256 price) external returns (uint256)",
+      "function buyItem(uint256 listingId) external payable",
+      "function cancelListing(uint256 listingId) external",
+      "function updatePrice(uint256 listingId, uint256 newPrice) external",
+      "function withdrawProceeds() external",
+      "function withdrawFees() external",
+      "function setFeeBps(uint256 newFeeBps) external",
+      "event ItemListed(uint256 indexed listingId, address indexed seller, address indexed nftAddress, uint256 tokenId, uint256 price)",
+      "event ItemSold(uint256 indexed listingId, address indexed buyer, address indexed seller, address nftAddress, uint256 tokenId, uint256 price)",
+      "event ListingCanceled(uint256 indexed listingId, address indexed seller)",
+      "event PriceUpdated(uint256 indexed listingId, uint256 newPrice)",
+      "event ProceedsWithdrawn(address indexed seller, uint256 amount)",
+      "event FeesWithdrawn(address indexed owner, uint256 amount)"
+    ];
+
+    // ===== Deployed Sepolia Addresses =====
+    const DEFAULT_NFT_ADDRESS = "0x1e3C3F44C49f54420E5659E0cA88179A7a2CccfA";
+    const DEFAULT_MARKET_ADDRESS = "0x237100700ae3d698B545c3e0236e4E1513a066a3";
+    const SEPOLIA_CHAIN_ID = 11155111n;
+    const PUBLIC_SEPOLIA_RPC = "https://ethereum-sepolia-rpc.publicnode.com";
+
+    // ===== App State =====
+    const state = {
+      mode: "live",
+      nftAddress: DEFAULT_NFT_ADDRESS,
+      marketAddress: DEFAULT_MARKET_ADDRESS,
+      account: null,
+      ownerAddress: null,
+      feeBps: 250,
+      liveProceedsEth: "0",
+      liveFeesEth: "0",
+      totalMintedDisplay: "0",
+      tokens: [],
+      listings: [],
+      logs: [
+        { time: "Just now", text: "Loading live Sepolia contract data..." }
+      ],
+      editingListingId: null,
+      provider: null,
+      readProvider: null,
+      signer: null,
+      nftContract: null,
+      marketContract: null
+    };
+
+    // Load saved addresses safely
+    try {
+      const savedNft = localStorage.getItem("mnft_address");
+      const savedMkt = localStorage.getItem("mnft_market_address");
+      if (savedNft) state.nftAddress = savedNft;
+      if (savedMkt) state.marketAddress = savedMkt;
+    } catch (_) {}
+
+    // ===== Helpers =====
+    function shortAddr(addr) {
+      if (!addr || addr.length < 10) return addr || "";
+      return addr.slice(0, 6) + "..." + addr.slice(-4);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const colors = {
+        success: "bg-emerald-950/95 border-emerald-500/50 text-emerald-100",
+        error: "bg-rose-950/95 border-rose-500/50 text-rose-100",
+        info: "bg-slate-900/95 border-indigo-500/50 text-slate-100"
+      };
+      const el = document.createElement("div");
+      el.className = `toast-enter rounded-xl border px-4 py-3 text-sm shadow-xl ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 4200);
+    }
+
+    function addLog(text) {
+      const now = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      state.logs.unshift({ time: now, text });
+      if (state.logs.length > 20) state.logs.pop();
+      renderLogs();
+    }
+
+    function generateArtworkSvg(tokenId) {
+      const palettes = [
+        ["#6366f1", "#a855f7", "#0f172a"],
+        ["#06b6d4", "#3b82f6", "#0f172a"],
+        ["#f59e0b", "#ef4444", "#18181b"],
+        ["#10b981", "#06b6d4", "#022c22"],
+        ["#ec4899", "#8b5cf6", "#1e1b4b"]
+      ];
+      const [c1, c2, bg] = palettes[(Number(tokenId) || 0) % palettes.length];
+      const rot = ((Number(tokenId) || 1) * 37) % 180;
+      return `
+        <svg viewBox="0 0 320 200" class="w-full h-full object-cover" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="g${tokenId}" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="${c1}" />
+              <stop offset="100%" stop-color="${c2}" />
+            </linearGradient>
+          </defs>
+          <rect width="320" height="200" fill="${bg}" />
+          <circle cx="160" cy="100" r="76" fill="url(#g${tokenId})" opacity="0.22" />
+          <g transform="rotate(${rot} 160 100)">
+            <polygon points="160,34 218,100 160,166 102,100" fill="none" stroke="url(#g${tokenId})" stroke-width="4" />
+            <polygon points="160,56 196,100 160,144 124,100" fill="url(#g${tokenId})" opacity="0.85" />
+          </g>
+          <text x="16" y="30" fill="#e2e8f0" font-family="Inter, sans-serif" font-size="13" font-weight="600">MNFT #${tokenId}</text>
+        </svg>
+      `;
+    }
+
+    // ===== Render Functions =====
+    function renderAll() {
+      const hasWallet = Boolean(state.account && state.signer);
+      const badge = document.getElementById("mode-badge");
+      badge.textContent = hasWallet ? "Sepolia Live" : "Read-Only (Sepolia)";
+      badge.className = hasWallet
+        ? "hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+        : "hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30";
+
+      document.getElementById("wallet-btn-text").textContent = hasWallet
+        ? shortAddr(state.account)
+        : "Connect Wallet";
+
+      document.getElementById("active-account-label").textContent = hasWallet
+        ? shortAddr(state.account)
+        : "Not connected";
+
+      document.getElementById("nft-address-input").value = state.nftAddress;
+      document.getElementById("market-address-input").value = state.marketAddress;
+      document.getElementById("list-nft-address").value = state.nftAddress;
+
+      const activeListings = state.listings.filter(l => l.active);
+      document.getElementById("stat-active").textContent = String(activeListings.length);
+      document.getElementById("stat-minted").textContent = String(state.totalMintedDisplay ?? "0");
+      document.getElementById("stat-fee").textContent = `${(Number(state.feeBps) / 100).toFixed(2).replace(/\.00$/, "")}%`;
+
+      const myProceeds = state.liveProceedsEth ?? "0";
+      document.getElementById("stat-proceeds").textContent = `${myProceeds || "0"} ETH`;
+      document.getElementById("account-proceeds-eth").textContent = `${myProceeds || "0"} ETH`;
+
+      const feesVal = state.liveFeesEth ?? "0";
+      document.getElementById("owner-fees-eth").textContent = `${feesVal || "0"} ETH`;
+
+      const isOwner = state.account && state.ownerAddress && state.account.toLowerCase() === state.ownerAddress.toLowerCase();
+      const ownerBadge = document.getElementById("owner-badge");
+      ownerBadge.textContent = isOwner ? "You are Owner" : (state.account ? "Not Owner" : "Connect Wallet");
+      ownerBadge.className = isOwner
+        ? "text-xs px-2 py-0.5 rounded-full bg-violet-500/20 text-violet-300 border border-violet-500/30"
+        : "text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700";
+
+      renderListings(activeListings);
+      renderOwnedTokens();
+      renderLogs();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function resolveIpfsUrl(uri) {
+      if (!uri || typeof uri !== "string") return "";
+      const trimmed = uri.trim();
+      if (trimmed.startsWith("ipfs://")) {
+        return "https://ipfs.io/ipfs/" + trimmed.slice(7).replace(/^ipfs\//, "");
+      }
+      return trimmed;
+    }
+
+    function looksLikeImageUrl(url) {
+      if (!url) return false;
+      if (url.startsWith("data:image/")) return true;
+      return /\.(png|jpe?g|gif|webp|svg|avif|bmp)(\?.*)?$/i.test(url);
+    }
+
+    async function fetchTokenMetadata(rawUri) {
+      const result = { uri: rawUri || "", name: "", description: "", imageUrl: "" };
+      if (!rawUri) return result;
+      const trimmed = rawUri.trim();
+
+      try {
+        if (trimmed.startsWith("data:image/")) {
+          result.imageUrl = trimmed;
+          return result;
+        }
+        if (trimmed.startsWith("data:application/json;base64,")) {
+          const json = JSON.parse(atob(trimmed.split(",")[1]));
+          result.name = json.name || "";
+          result.description = json.description || "";
+          result.imageUrl = resolveIpfsUrl(json.image || json.image_url || "");
+          return result;
+        }
+        if (trimmed.startsWith("data:application/json")) {
+          const comma = trimmed.indexOf(",");
+          if (comma !== -1) {
+            const json = JSON.parse(decodeURIComponent(trimmed.slice(comma + 1)));
+            result.name = json.name || "";
+            result.description = json.description || "";
+            result.imageUrl = resolveIpfsUrl(json.image || json.image_url || "");
+            return result;
+          }
+        }
+      } catch (_) {}
+
+      const httpUrl = resolveIpfsUrl(trimmed);
+      if (looksLikeImageUrl(httpUrl)) {
+        result.imageUrl = httpUrl;
+        return result;
+      }
+
+      if (httpUrl.startsWith("http://") || httpUrl.startsWith("https://")) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 5000);
+          const res = await fetch(httpUrl, { signal: controller.signal });
+          clearTimeout(timer);
+          if (res.ok) {
+            const contentType = res.headers.get("content-type") || "";
+            if (contentType.startsWith("image/")) {
+              result.imageUrl = httpUrl;
+            } else {
+              const json = await res.json();
+              result.name = json.name || "";
+              result.description = json.description || "";
+              result.imageUrl = resolveIpfsUrl(json.image || json.image_url || "");
+            }
+          }
+        } catch (_) {
+          // If CORS/404 blocks fetching JSON, leave fallback artwork + show URI text
+        }
+      }
+      return result;
+    }
+
+    function renderListings(activeListings) {
+      const grid = document.getElementById("listings-grid");
+      const empty = document.getElementById("listings-empty");
+      if (!activeListings.length) {
+        grid.innerHTML = "";
+        empty.classList.remove("hidden");
+        return;
+      }
+      empty.classList.add("hidden");
+      grid.innerHTML = activeListings.map(item => {
+        const isSeller = state.account && item.seller.toLowerCase() === state.account.toLowerCase();
+        const displayName = item.name || `MyNFT #${item.tokenId}`;
+        const hasImage = Boolean(item.imageUrl);
+        const mediaHtml = hasImage
+          ? `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(displayName)}" class="w-full h-full object-cover" loading="lazy"
+               onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />
+             <div class="hidden w-full h-full">${generateArtworkSvg(item.tokenId)}</div>`
+          : generateArtworkSvg(item.tokenId);
+        const subtitle = item.description
+          ? `<p class="text-xs text-slate-400 mt-1 line-clamp-2">${escapeHtml(item.description)}</p>`
+          : (item.tokenUri
+              ? `<p class="text-xs font-mono text-slate-500 mt-1 truncate" title="${escapeHtml(item.tokenUri)}">${escapeHtml(item.tokenUri)}</p>`
+              : "");
+        return `
+          <article class="glass-card rounded-2xl overflow-hidden flex flex-col transition hover:border-indigo-500/60">
+            <div class="h-44 w-full bg-slate-900 relative overflow-hidden">
+              ${mediaHtml}
+              <span class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-slate-950/80 border border-slate-700 text-xs font-mono text-indigo-300">
+                Listing #${escapeHtml(item.listingId)}
+              </span>
+            </div>
+            <div class="p-4 flex-1 flex flex-col justify-between gap-4">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <h3 class="font-semibold text-white truncate" title="${escapeHtml(displayName)}">${escapeHtml(displayName)}</h3>
+                  <span class="text-xs text-slate-400 shrink-0">Seller: <span class="font-mono text-slate-300">${shortAddr(item.seller)}</span></span>
+                </div>
+                ${subtitle}
+                <div class="mt-3 flex items-baseline justify-between">
+                  <span class="text-xs text-slate-400">Price</span>
+                  <span class="text-lg font-bold text-white">${escapeHtml(item.priceEth)} ETH</span>
+                </div>
+              </div>
+              <div class="flex gap-2">
+                ${isSeller ? `
+                  <button data-action="edit-price" data-id="${escapeHtml(item.listingId)}" data-price="${escapeHtml(item.priceEth)}"
+                    class="flex-1 py-2 rounded-xl border border-slate-600 hover:bg-slate-800 text-slate-100 text-sm font-medium transition">
+                    Update Price
+                  </button>
+                  <button data-action="cancel" data-id="${escapeHtml(item.listingId)}"
+                    class="px-3.5 py-2 rounded-xl border border-rose-500/40 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 text-sm font-medium transition">
+                    Cancel
+                  </button>
+                ` : `
+                  <button data-action="buy" data-id="${escapeHtml(item.listingId)}" data-price="${escapeHtml(item.priceEth)}"
+                    class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition">
+                    Buy for ${escapeHtml(item.priceEth)} ETH
+                  </button>
+                `}
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+    }
+
+    function renderOwnedTokens() {
+      const container = document.getElementById("owned-tokens-list");
+      const mine = state.tokens.filter(t => t.owner && state.account && t.owner.toLowerCase() === state.account.toLowerCase());
+      if (!mine.length) {
+        container.innerHTML = `<span class="text-xs text-slate-500">${state.mode === "live" ? "Mint a token or enter a Token ID in List NFT." : "No tokens owned by this demo account."}</span>`;
+        return;
+      }
+      container.innerHTML = mine.map(t => `
+        <button type="button" data-pick-token="${t.tokenId}"
+          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-mono text-indigo-300">
+          Token #${t.tokenId} ${t.approved ? "✓" : ""}
+        </button>
+      `).join("");
+    }
+
+    function renderLogs() {
+      const container = document.getElementById("activity-log");
+      if (!state.logs.length) {
+        container.innerHTML = `<p class="text-slate-500 text-xs">No recent activity.</p>`;
+        return;
+      }
+      container.innerHTML = state.logs.map(l => `
+        <div class="flex items-start gap-3 py-2 border-b border-slate-800/70 last:border-0">
+          <span class="text-xs font-mono text-slate-500 shrink-0 mt-0.5">${escapeHtml(l.time)}</span>
+          <span class="text-slate-200">${escapeHtml(l.text)}</span>
+        </div>
+      `).join("");
+    }
+
+    // ===== Live MetaMask Integration =====
+    function initReadOnlyContracts() {
+      if (!window.ethers) return;
+      if (!state.readProvider) {
+        state.readProvider = new ethers.JsonRpcProvider(PUBLIC_SEPOLIA_RPC);
+      }
+      if (!state.signer) {
+        state.nftContract = new ethers.Contract(state.nftAddress, MY_NFT_ABI, state.readProvider);
+        state.marketContract = new ethers.Contract(state.marketAddress, MARKETPLACE_ABI, state.readProvider);
+      }
+    }
+
+    async function setupWallet(provider, silent = false) {
+      const network = await provider.getNetwork();
+      if (network.chainId !== SEPOLIA_CHAIN_ID) {
+        if (!silent) {
+          showToast("Wrong network in MetaMask. Please switch to Sepolia (Chain ID 11155111).", "error");
+        }
+        return false;
+      }
+      const signer = await provider.getSigner();
+      const address = await signer.getAddress();
+      state.provider = provider;
+      state.signer = signer;
+      state.account = address;
+      state.mode = "live";
+      state.nftContract = new ethers.Contract(state.nftAddress, MY_NFT_ABI, signer);
+      state.marketContract = new ethers.Contract(state.marketAddress, MARKETPLACE_ABI, signer);
+      addLog(`Connected wallet ${shortAddr(address)}`);
+      if (!silent) showToast(`Connected: ${shortAddr(address)}`, "success");
+      await refreshLiveData();
+      return true;
+    }
+
+    async function connectWallet() {
+      if (!window.ethereum) {
+        showToast("MetaMask not detected. Open http://localhost:5500 in Chrome/Brave with MetaMask installed.", "error");
+        return;
+      }
+      if (!window.ethers) {
+        showToast("Ethers.js failed to load from CDN.", "error");
+        return;
+      }
+      try {
+        const provider = new ethers.BrowserProvider(window.ethereum);
+        await provider.send("eth_requestAccounts", []);
+        await setupWallet(provider, false);
+      } catch (err) {
+        showToast(err?.shortMessage || err?.message || "Wallet connection canceled.", "error");
+      }
+    }
+
+    async function autoConnectIfAuthorized() {
+      initReadOnlyContracts();
+      if (window.ethereum && window.ethers) {
+        try {
+          const accounts = await window.ethereum.request({ method: "eth_accounts" });
+          if (accounts && accounts.length > 0) {
+            const provider = new ethers.BrowserProvider(window.ethereum);
+            const connected = await setupWallet(provider, true);
+            if (connected) return;
+          }
+        } catch (_) {}
+      }
+      await refreshLiveData();
+    }
+
+    async function refreshLiveData() {
+      initReadOnlyContracts();
+      if (!state.marketContract || !state.nftContract) {
+        renderAll();
+        return;
+      }
+      try {
+        const calls = [
+          state.marketContract.getActiveListings(),
+          state.marketContract.feeBps(),
+          state.marketContract.owner(),
+          state.marketContract.accumulatedFees(),
+          state.nftContract.totalMinted()
+        ];
+        if (state.account) calls.push(state.marketContract.proceeds(state.account));
+        const [active, feeBps, owner, fees, totalMinted, proceeds] = await Promise.all(calls);
+        const rawListings = active.map(l => ({
+          listingId: l.listingId.toString(),
+          nftAddress: l.nftAddress,
+          tokenId: l.tokenId.toString(),
+          seller: l.seller,
+          priceEth: ethers.formatEther(l.price),
+          active: l.active,
+          tokenUri: "",
+          name: "",
+          description: "",
+          imageUrl: ""
+        }));
+        state.listings = rawListings;
+        state.feeBps = Number(feeBps);
+        state.ownerAddress = owner;
+        state.liveProceedsEth = proceeds !== undefined ? ethers.formatEther(proceeds) : "0";
+        state.liveFeesEth = ethers.formatEther(fees);
+        state.totalMintedDisplay = totalMinted.toString();
+        renderAll();
+
+        // Fetch on-chain tokenURI + metadata/image for each active listing
+        await Promise.all(rawListings.map(async (item) => {
+          try {
+            const nftReader = item.nftAddress.toLowerCase() === state.nftAddress.toLowerCase()
+              ? state.nftContract
+              : new ethers.Contract(item.nftAddress, MY_NFT_ABI, state.signer || state.readProvider || state.provider);
+            const uri = await nftReader.tokenURI(item.tokenId);
+            item.tokenUri = uri;
+            const meta = await fetchTokenMetadata(uri);
+            item.name = meta.name;
+            item.description = meta.description;
+            item.imageUrl = meta.imageUrl;
+          } catch (_) {
+            // Keep placeholder artwork if tokenURI cannot be read
+          }
+        }));
+        renderListings(state.listings.filter(l => l.active));
+      } catch (err) {
+        showToast("Could not read contracts. Check addresses & Sepolia network (Chain ID 11155111).", "error");
+        console.error(err);
+      }
+    }
+
+    // ===== Actions (Live Sepolia) =====
+    function requireWallet() {
+      if (!state.signer || !state.account) {
+        showToast("Please connect your MetaMask wallet on Sepolia first.", "error");
+        return false;
+      }
+      return true;
+    }
+
+    async function handleMint(e) {
+      e.preventDefault();
+      if (!requireWallet()) return;
+      const uri = document.getElementById("mint-uri").value.trim();
+      if (!uri) return;
+
+      try {
+        const tx = await state.nftContract.mint(uri);
+        showToast("Mint transaction submitted...", "info");
+        await tx.wait();
+        addLog(`Minted NFT with URI ${uri}`);
+        showToast("NFT minted successfully!", "success");
+        document.getElementById("mint-uri").value = "";
+        await refreshLiveData();
+      } catch (err) {
+        showToast(err?.shortMessage || err?.message || "Mint failed.", "error");
+      }
+    }
+
+    async function handleApprove() {
+      if (!requireWallet()) return;
+      const tokenId = Number(document.getElementById("list-token-id").value);
+      const nftAddr = document.getElementById("list-nft-address").value.trim();
+      if (!tokenId) {
+        showToast("Enter a valid Token ID first.", "error");
+        return;
+      }
+      document.getElementById("approval-token-label").textContent = String(tokenId);
+
+      try {
+        const nft = new ethers.Contract(nftAddr || state.nftAddress, MY_NFT_ABI, state.signer);
+        const tx = await nft.approve(state.marketAddress, tokenId);
+        showToast("Approval transaction submitted...", "info");
+        await tx.wait();
+        const badge = document.getElementById("approval-status-badge");
+        badge.textContent = "Approved";
+        badge.className = "font-medium text-emerald-400";
+        addLog(`Approved Marketplace for Token #${tokenId}`);
+        showToast(`Marketplace approved for Token #${tokenId}.`, "success");
+      } catch (err) {
+        showToast(err?.shortMessage || err?.message || "Approval failed.", "error");
+      }
+    }
+
+    async function handleListItem() {
+      if (!requireWallet()) return;
+      const nftAddr = document.getElementById("list-nft-address").value.trim() || state.nftAddress;
+      const tokenId = Number(document.getElementById("list-token-id").value);
+      const priceEth = document.getElementById("list-price-eth").value.trim();
+      if (!tokenId || !priceEth || Number(priceEth) <= 0) {
+        showToast("Enter a valid Token ID and price > 0.", "error");
+        return;
+      }
+
+      try {
+        const priceWei = ethers.parseEther(priceEth);
+        const tx = await state.marketContract.listItem(nftAddr, tokenId, priceWei);
+        showToast("Listing transaction submitted...", "info");
+        await tx.wait();
+        addLog(`Listed Token #${tokenId} for ${priceEth} ETH`);
+        showToast(`Token #${tokenId} listed for ${priceEth} ETH!`, "success");
+        await refreshLiveData();
+        switchTab("explore");
+      } catch (err) {
+        showToast(err?.shortMessage || err?.message || "Listing failed. Did you approve first?", "error");
+      }
+    }
+
+    async function handleBuy(listingId, priceEth) {
+      if (!requireWallet()) return;
+      try {
+        const tx = await state.marketContract.buyItem(listingId, { value: ethers.parseEther(priceEth) });
+        showToast("Purchase transaction submitted...", "info");
+        await tx.wait();
+        addLog(`Bought Listing #${listingId} for ${priceEth} ETH`);
+        showToast("NFT purchased!", "success");
+        await refreshLiveData();
+      } catch (err) {
+        showToast(err?.shortMessage || err?.message || "Purchase failed.", "error");
+      }
+    }
+
+    async function handleCancel(listingId) {
+      if (!requireWallet()) return;
+      try {
+        const tx = await state.marketContract.cancelListing(listingId);
+        showToast("Cancel transaction submitted...", "info");
+        await tx.wait();
+        addLog(`Canceled Listing #${listingId}`);
+        showToast("Listing canceled.", "success");
+        await refreshLiveData();
+      } catch (err) {
+        showToast(err?.shortMessage || err?.message || "Cancel failed.", "error");
+      }
+    }
+
+    async function handlePriceUpdate() {
+      if (!requireWallet()) return;
+      const newPrice = document.getElementById("modal-new-price").value.trim();
+      const listingId = state.editingListingId;
+      if (!listingId || !newPrice || Number(newPrice) <= 0) {
+        showToast("Enter a valid price > 0.", "error");
+        return;
+      }
+
+      try {
+        const tx = await state.marketContract.updatePrice(listingId, ethers.parseEther(newPrice));
+        showToast("Price update submitted...", "info");
+        await tx.wait();
+        addLog(`Updated Listing #${listingId} price to ${newPrice} ETH`);
+        showToast("Listing price updated.", "success");
+        closePriceModal();
+        await refreshLiveData();
+      } catch (err) {
+        showToast(err?.shortMessage || err?.message || "Price update failed.", "error");
+      }
+    }
+
+    async function handleWithdrawProceeds() {
+      if (!requireWallet()) return;
+      try {
+        const tx = await state.marketContract.withdrawProceeds();
+        await tx.wait();
+        addLog("Withdrew seller proceeds.");
+        showToast("Proceeds withdrawn!", "success");
+        await refreshLiveData();
+      } catch (err) {
+        showToast(err?.shortMessage || err?.message || "No proceeds to withdraw.", "error");
+      }
+    }
+
+    async function handleWithdrawFees() {
+      if (!requireWallet()) return;
+      try {
+        const tx = await state.marketContract.withdrawFees();
+        await tx.wait();
+        addLog("Owner withdrew platform fees.");
+        showToast("Platform fees withdrawn!", "success");
+        await refreshLiveData();
+      } catch (err) {
+        showToast(err?.shortMessage || err?.message || "Withdraw fees failed (Owner only).", "error");
+      }
+    }
+
+    async function handleSetFee() {
+      if (!requireWallet()) return;
+      const bps = Number(document.getElementById("new-fee-bps").value);
+      if (Number.isNaN(bps) || bps < 0 || bps > 1000) {
+        return showToast("Fee BPS must be between 0 and 1000 (0%–10%).", "error");
+      }
+
+      try {
+        const tx = await state.marketContract.setFeeBps(bps);
+        await tx.wait();
+        addLog(`Updated platform fee to ${bps} bps (${bps / 100}%).`);
+        showToast("Platform fee updated!", "success");
+        await refreshLiveData();
+      } catch (err) {
+        showToast(err?.shortMessage || err?.message || "Set fee failed (Owner only).", "error");
+      }
+    }
+
+    // ===== UI Wiring =====
+    function switchTab(name) {
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        const active = btn.dataset.tab === name;
+        btn.classList.toggle("tab-active", active);
+        btn.classList.toggle("text-slate-300", !active);
+      });
+      document.querySelectorAll(".tab-panel").forEach(panel => {
+        panel.classList.toggle("hidden", panel.id !== `tab-${name}`);
+      });
+    }
+
+    function openPriceModal(listingId, currentPrice) {
+      state.editingListingId = listingId;
+      document.getElementById("modal-listing-id").textContent = String(listingId);
+      document.getElementById("modal-new-price").value = currentPrice;
+      const modal = document.getElementById("price-modal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closePriceModal() {
+      const modal = document.getElementById("price-modal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      state.editingListingId = null;
+    }
+
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById("toggle-config-btn").addEventListener("click", () => {
+      document.getElementById("config-panel").classList.toggle("hidden");
+    });
+
+    document.getElementById("wallet-btn").addEventListener("click", connectWallet);
+
+    document.getElementById("switch-live-btn").addEventListener("click", () => {
+      connectWallet();
+    });
+
+    document.getElementById("save-config-btn").addEventListener("click", () => {
+      const nftAddr = document.getElementById("nft-address-input").value.trim();
+      const mktAddr = document.getElementById("market-address-input").value.trim();
+      if (nftAddr) state.nftAddress = nftAddr;
+      if (mktAddr) state.marketAddress = mktAddr;
+      try {
+        localStorage.setItem("mnft_address", state.nftAddress);
+        localStorage.setItem("mnft_market_address", state.marketAddress);
+      } catch (_) {}
+      const runner = state.signer || state.readProvider;
+      if (runner) {
+        state.nftContract = new ethers.Contract(state.nftAddress, MY_NFT_ABI, runner);
+        state.marketContract = new ethers.Contract(state.marketAddress, MARKETPLACE_ABI, runner);
+      }
+      refreshLiveData();
+      showToast("Contract addresses saved.", "success");
+    });
+
+    document.getElementById("refresh-listings-btn").addEventListener("click", () => {
+      refreshLiveData();
+    });
+
+    document.getElementById("mint-form").addEventListener("submit", handleMint);
+    document.querySelectorAll(".preset-uri").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.getElementById("mint-uri").value = btn.dataset.uri;
+      });
+    });
+
+    document.getElementById("owned-tokens-list").addEventListener("click", e => {
+      const btn = e.target.closest("[data-pick-token]");
+      if (!btn) return;
+      document.getElementById("list-token-id").value = btn.dataset.pickToken;
+      document.getElementById("approval-token-label").textContent = btn.dataset.pickToken;
+      switchTab("list");
+    });
+
+    document.getElementById("approve-btn").addEventListener("click", handleApprove);
+    document.getElementById("list-item-btn").addEventListener("click", handleListItem);
+    document.getElementById("withdraw-proceeds-btn").addEventListener("click", handleWithdrawProceeds);
+    document.getElementById("withdraw-fees-btn").addEventListener("click", handleWithdrawFees);
+    document.getElementById("set-fee-btn").addEventListener("click", handleSetFee);
+
+    document.getElementById("clear-log-btn").addEventListener("click", () => {
+      state.logs = [];
+      renderLogs();
+    });
+
+    document.getElementById("listings-grid").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+      if (action === "buy") handleBuy(id, btn.dataset.price);
+      if (action === "cancel") handleCancel(id);
+      if (action === "edit-price") openPriceModal(id, btn.dataset.price);
+    });
+
+    document.getElementById("close-price-modal").addEventListener("click", closePriceModal);
+    document.getElementById("cancel-price-modal").addEventListener("click", closePriceModal);
+    document.getElementById("confirm-price-update").addEventListener("click", handlePriceUpdate);
+
+    // React to MetaMask account / network switches
+    if (window.ethereum) {
+      window.ethereum.on("accountsChanged", async (accounts) => {
+        if (!accounts || accounts.length === 0) {
+          state.account = null;
+          state.signer = null;
+          state.provider = null;
+          initReadOnlyContracts();
+          addLog("Wallet disconnected.");
+          showToast("Wallet disconnected.", "info");
+          await refreshLiveData();
+        } else {
+          const provider = new ethers.BrowserProvider(window.ethereum);
+          await setupWallet(provider, false);
+        }
+      });
+      window.ethereum.on("chainChanged", () => window.location.reload());
+    }
+
+    // Initialize in Live Sepolia mode (auto-connects if already authorized)
+    renderAll();
+    autoConnectIfAuthorized();
+  </script>
+</body>
+</html>
